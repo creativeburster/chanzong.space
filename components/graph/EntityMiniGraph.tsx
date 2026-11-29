@@ -62,10 +62,20 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
 }) => {
   const { t, getHref } = useLang();
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const getHrefRef = useRef(getHref);
+  getHrefRef.current = getHref;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [hoveredNode, setHoveredNode] = useState<MiniNode | null>(null);
+
+  const personsKey = relatedPersons.join('|');
+  const conceptsKey = relatedConcepts.join('|');
+  const booksKey = relatedBooks.join('|');
+  const methodsKey = relatedMethods.join('|');
 
   // 1. 构建以当前实体为中心的卫星节点网络
   const graphData = useMemo(() => {
@@ -172,7 +182,7 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
     });
 
     return { nodes, links };
-  }, [entityId, entityName, entityType, title, relatedPersons, relatedConcepts, relatedBooks, relatedMethods, t]);
+  }, [entityId, entityName, entityType, title, personsKey, conceptsKey, booksKey, methodsKey, t]);
 
   // 2. D3 力导向仿真渲染
   useEffect(() => {
@@ -259,11 +269,17 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
       .attr('cursor', (d) => (d.isCenter ? 'default' : 'pointer'))
       .on('click', (event, d) => {
         if (!d.isCenter && d.url && d.url !== '#') {
-          router.push(getHref(d.url));
+          routerRef.current.push(getHrefRef.current(d.url));
         }
       })
-      .on('mouseenter', (event, d) => {
+      .on('mouseenter', function (event, d) {
         setHoveredNode(d);
+        if (!d.isCenter) {
+          d3.select(this)
+            .select('rect.mini-node-card')
+            .attr('stroke-width', 2.2)
+            .attr('stroke', TYPE_CONFIG[d.type]?.color || '#B45309');
+        }
         // 高亮相关连线
         linkElements
           .attr('stroke', (l: any) => {
@@ -275,8 +291,14 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
           .attr('stroke-width', (l: any) => (l.source.id === d.id || l.target.id === d.id ? 2.2 : 1))
           .attr('stroke-opacity', (l: any) => (l.source.id === d.id || l.target.id === d.id ? 1 : 0.3));
       })
-      .on('mouseleave', () => {
+      .on('mouseleave', function (_event, d) {
         setHoveredNode(null);
+        if (!d.isCenter) {
+          d3.select(this)
+            .select('rect.mini-node-card')
+            .attr('stroke-width', 1.2)
+            .attr('stroke', TYPE_CONFIG[d.type]?.border || '#CBD5E1');
+        }
         linkElements
           .attr('stroke', '#CBD5E1')
           .attr('stroke-width', 1.5)
@@ -340,7 +362,7 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
         .attr('stroke', conf.border)
         .attr('stroke-width', 1.2)
         .attr('filter', 'url(#mini-shadow)')
-        .attr('class', 'transition-transform hover:scale-105');
+        .attr('class', 'mini-node-card transition-colors duration-150');
 
       // 小图标
       el.append('text')
@@ -418,7 +440,7 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
       simulation.stop();
       clearTimeout(timer);
     };
-  }, [graphData, t, router, getHref]);
+  }, [graphData, t]);
 
   // 全景大图谱直达链接
   const fullGraphUrl = getHref(`/graph?focus=${entityId}&type=${entityType}`);
@@ -451,8 +473,8 @@ export const EntityMiniGraph: React.FC<EntityMiniGraphProps> = ({
       </div>
 
       {/* 提示文案与当前悬浮信息 */}
-      <div className="flex items-center justify-between text-xs text-slate-500">
-        <span>
+      <div className="flex items-center justify-between gap-3 text-xs text-slate-500 h-5 leading-5">
+        <span className="truncate min-w-0">
           {hoveredNode && !hoveredNode.isCenter ? (
             <span className="text-amber-900 font-medium">
               👉 {t('点击')} <strong className="underline">{t(hoveredNode.name)}</strong> {t('可直达具体详情页')}：{t(hoveredNode.desc)}
