@@ -821,12 +821,7 @@ export const GraphCanvas: React.FC = () => {
 
     node.call(drag as any);
 
-    // 鼠标悬停交互
-    node.on('mouseover', (event, d: any) => {
-      d3.select(event.currentTarget).select('circle')
-        .transition().duration(200)
-        .attr('r', (d.r ?? 10) + 5);
-
+    const highlightNodeFocus = (d: NodeData, dimOpacity = 0.15) => {
       const connectedNodeIds = new Set<string>();
       connectedNodeIds.add(d.id);
 
@@ -837,7 +832,7 @@ export const GraphCanvas: React.FC = () => {
         if (targetId === d.id) { connectedNodeIds.add(sourceId); return; }
       });
 
-      node.style('opacity', n => connectedNodeIds.has(n.id) ? 1 : 0.15);
+      node.style('opacity', n => connectedNodeIds.has(n.id) ? 1 : dimOpacity);
 
       if (!isSingleMode) {
         node.selectAll<SVGTextElement, NodeData>('text.node-label-normal')
@@ -875,17 +870,9 @@ export const GraphCanvas: React.FC = () => {
         .attr('stroke-width', 1.2)
         .attr('stroke-dasharray', '4,4')
         .attr('opacity', 0.7);
+    };
 
-      showTooltip(event, d);
-    })
-    .on('mousemove', (event) => {
-      moveTooltip(event);
-    })
-    .on('mouseout', (event, d: any) => {
-      d3.select(event.currentTarget).select('circle')
-        .transition().duration(200)
-        .attr('r', d.r ?? 10);
-
+    const clearNodeHighlight = () => {
       node.style('opacity', 1);
       linkHighlight.style('opacity', 0);
       activeLabels = [];
@@ -899,6 +886,32 @@ export const GraphCanvas: React.FC = () => {
       }
 
       hideTooltip();
+    };
+
+    svg.on('click', (event) => {
+      if (event.target === svg.node()) {
+        clearNodeHighlight();
+      }
+    });
+
+    // 鼠标悬停交互
+    node.on('mouseover', (event, d: any) => {
+      d3.select(event.currentTarget).select('circle')
+        .transition().duration(200)
+        .attr('r', (d.r ?? 10) + 5);
+
+      highlightNodeFocus(d, 0.15);
+      showTooltip(event, d);
+    })
+    .on('mousemove', (event) => {
+      moveTooltip(event);
+    })
+    .on('mouseout', (event, d: any) => {
+      d3.select(event.currentTarget).select('circle')
+        .transition().duration(200)
+        .attr('r', d.r ?? 10);
+
+      clearNodeHighlight();
     })
     .on('click', (event, d) => {
       const targetUrl = getHref(d.url);
@@ -933,11 +946,19 @@ export const GraphCanvas: React.FC = () => {
       const target = nodes.find((n) => n.rawId === focusId || n.id === focusId);
       if (target) {
         focusTimer = setTimeout(() => {
-          const k = isMobile ? 0.95 : 1.35;
+          const k = isMobile ? 0.52 : 0.72;
           const fitX = width / 2 - (target.x ?? cx) * k;
           const fitY = height / 2 - (target.y ?? cy) * k;
+          highlightNodeFocus(target, 0.12);
           svg.transition().duration(900).ease(d3.easeCubicOut).call(zoom.transform, d3.zoomIdentity.translate(fitX, fitY).scale(k));
-          showTooltip({ clientX: width / 2, clientY: height / 2 - 35 }, target);
+          const rect = containerRef.current?.getBoundingClientRect();
+          showTooltip(
+            {
+              clientX: (rect?.left ?? 0) + width / 2,
+              clientY: (rect?.top ?? 0) + height / 2 - 35,
+            },
+            target
+          );
         }, 800);
       }
     }
